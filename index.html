@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Subscriber Management</title>
+<script src="https://unpkg.com/@zxing/library@0.19.1"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:Segoe UI,Tahoma,Geneva,Verdana,sans-serif;}
+body{background:linear-gradient(135deg,#f5f7fa 0%,#c3cfe2 100%);color:#333;line-height:1.6;padding:20px;min-height:100vh;}
+.container{max-width:800px;margin:0 auto;background:white;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,0.15);padding:30px;position:relative;overflow:hidden;}
+header{text-align:center;margin-bottom:25px;position:relative;}
+header::after{content:'';display:block;width:100px;height:4px;background:linear-gradient(to right,#3498db,#2ecc71);margin:15px auto;border-radius:2px;}
+h1{color:#2c3e50;margin-bottom:10px;font-size:2.2rem;}
+.app-description{color:#7f8c8d;margin-bottom:20px;text-align:center;font-size:1.1rem;}
+.mode-toggle{display:flex;justify-content:center;margin-bottom:30px;background:#ecf0f1;border-radius:30px;padding:5px;box-shadow:inset 0 2px 5px rgba(0,0,0,0.1);}
+.mode-btn{padding:12px 25px;border:none;background:none;cursor:pointer;font-weight:600;border-radius:30px;width:50%;transition:all 0.3s ease;font-size:1rem;}
+.mode-btn.active{background:#3498db;color:white;box-shadow:0 3px 8px rgba(52,152,219,0.4);}
+.form-section{display:none;animation:fadeIn 0.5s ease;}
+.form-section.active{display:block;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+.form-group{margin-bottom:20px;}
+label{display:block;margin-bottom:8px;font-weight:600;color:#2c3e50;}
+input,select{width:100%;padding:14px;border:1px solid #ddd;border-radius:8px;font-size:16px;transition:all 0.3s ease;}
+input:focus,select:focus{border-color:#3498db;outline:none;box-shadow:0 0 0 3px rgba(52,152,219,0.2);}
+.scan-section{display:flex;flex-direction:column;align-items:center;margin-bottom:20px;}
+.scanner-container{width:100%;max-width:400px;height:250px;margin-bottom:15px;border:2px dashed #3498db;border-radius:8px;overflow:hidden;position:relative;background:#f8f9fa;display:flex;justify-content:center;align-items:center;}
+.scanner-container video{width:100%;height:100%;object-fit:cover;}
+.scanner-placeholder{color:#7f8c8d;text-align:center;padding:20px;}
+.scan-buttons{display:flex;gap:10px;width:100%;max-width:400px;}
+button{padding:14px 20px;background:#3498db;color:white;border:none;border-radius:8px;cursor:pointer;font-weight:600;transition:all 0.3s ease;flex:1;}
+button:hover{background:#2980b9;transform:translateY(-2px);box-shadow:0 5px 15px rgba(0,0,0,0.1);}
+button:active{transform:translateY(0);}
+button.secondary{background:#7f8c8d;}
+button.secondary:hover{background:#95a5a6;}
+button.success{background:#27ae60;}
+button.success:hover{background:#219653;}
+.plan-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:15px;margin-bottom:20px;}
+.plan-card{border:2px solid #e0e0e0;border-radius:10px;padding:20px;cursor:pointer;transition:all 0.3s ease;position:relative;overflow:hidden;}
+.plan-card::before{content:'';position:absolute;top:0;left:0;width:100%;height:4px;background:#3498db;transform:scaleX(0);transition:transform 0.3s ease;}
+.plan-card:hover{border-color:#3498db;transform:translateY(-5px);box-shadow:0 8px 20px rgba(0,0,0,0.1);}
+.plan-card:hover::before{transform:scaleX(1);}
+.plan-card.selected{border-color:#3498db;background-color:#e8f4fd;}
+.plan-card.selected::before{transform:scaleX(1);}
+.plan-card h3{color:#2c3e50;margin-bottom:10px;}
+.plan-card .price{font-size:22px;font-weight:bold;color:#3498db;margin-bottom:10px;}
+.plan-card .features{font-size:14px;color:#7f8c8d;}
+.subscriber-details{background:#f8f9fa;padding:20px;border-radius:10px;margin-bottom:20px;display:none;border-left:4px solid #3498db;}
+.subscriber-details.active{display:block;animation:fadeIn 0.5s ease;}
+.detail-row{display:flex;margin-bottom:10px;padding:8px 0;border-bottom:1px solid #eee;}
+.detail-row:last-child{border-bottom:none;}
+.detail-label{font-weight:600;width:120px;color:#2c3e50;}
+.alert{padding:15px;border-radius:8px;margin-bottom:20px;display:none;animation:fadeIn 0.3s ease;}
+.alert.success{background:#d4edda;color:#155724;border:1px solid #c3e6cb;}
+.alert.error{background:#f8d7da;color:#721c24;border:1px solid #f5c6cb;}
+.real-time-indicator{display:inline-block;width:12px;height:12px;border-radius:50%;background:#2ecc71;margin-right:8px;animation:pulse 1.5s infinite;}
+@keyframes pulse{0%{opacity:1;}50%{opacity:0.5;}100%{opacity:1;}}
+.firebase-status{text-align:center;margin-top:20px;color:#7f8c8d;font-size:0.9rem;}
+.camera-permission{text-align:center;margin:15px 0;color:#e74c3c;font-weight:500;}
+@media(max-width:600px){.container{padding:20px;}.plan-options{grid-template-columns:1fr;}.scan-buttons{flex-direction:column;}button{width:100%;}.detail-row{flex-direction:column;}.detail-label{width:100%;margin-bottom:5px;}}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<h1>Subscriber Management System</h1>
+<p class="app-description">Register new subscribers or upgrade existing plans with barcode scanning</p>
+</header>
+<div class="mode-toggle">
+<button id="registration-mode" class="mode-btn active">Registration</button>
+<button id="login-mode" class="mode-btn">Login/Upgrade</button>
+</div>
+<div id="alert-box" class="alert"></div>
+
+<!-- Registration Section -->
+<section id="registration-section" class="form-section active">
+<div class="scan-section">
+<div id="scanner-container" class="scanner-container">
+<div class="scanner-placeholder">Scanner will appear here when activated</div>
+</div>
+<div class="scan-buttons">
+<button id="start-scanner">Start Scanner</button>
+<button id="stop-scanner" class="secondary">Stop Scanner</button>
+</div>
+<p class="camera-permission" id="camera-permission-msg">Please allow camera access when prompted</p>
+</div>
+<div class="form-group">
+<label for="barcode">Barcode (scan or enter manually)</label>
+<input type="text" id="barcode" placeholder="Scan barcode or enter manually">
+</div>
+<div class="form-group">
+<label for="name">Name</label>
+<input type="text" id="name" placeholder="Enter full name">
+</div>
+<div class="form-group">
+<label for="mobile">Mobile Number</label>
+<input type="tel" id="mobile" placeholder="Enter mobile number">
+</div>
+<div class="form-group">
+<label for="address">Address</label>
+<input type="text" id="address" placeholder="Enter full address">
+</div>
+<div class="form-group">
+<label>Select Plan</label>
+<div class="plan-options">
+<div class="plan-card" data-plan="299">
+<h3>Kannada Entertainment</h3>
+<div class="price">₹299</div>
+<div class="features">Kannada channels + Free News</div>
+</div>
+<div class="plan-card" data-plan="399">
+<h3>Multi-language Pack</h3>
+<div class="price">₹399</div>
+<div class="features">Kannada + Telugu + English + Free News</div>
+</div>
+<div class="plan-card" data-plan="499">
+<h3>Wi-Fi Entertainment Pack</h3>
+<div class="price">₹499</div>
+<div class="features">Wi-Fi + All Entertainment Pack</div>
+</div>
+</div>
+<input type="hidden" id="selected-plan" value="">
+</div>
+<button id="register-btn" class="success">Register Subscriber</button>
+</section>
+
+<!-- Login/Upgrade Section -->
+<section id="login-section" class="form-section">
+<div class="scan-section">
+<div id="login-scanner-container" class="scanner-container">
+<div class="scanner-placeholder">Scanner will appear here when activated</div>
+</div>
+<div class="scan-buttons">
+<button id="login-start-scanner">Start Scanner</button>
+<button id="login-stop-scanner" class="secondary">Stop Scanner</button>
+</div>
+<p class="camera-permission">Please allow camera access when prompted</p>
+</div>
+<div class="form-group">
+<label for="login-barcode">Barcode (scan or enter manually)</label>
+<input type="text" id="login-barcode" placeholder="Scan barcode or enter manually">
+</div>
+<div id="subscriber-details" class="subscriber-details">
+<h3>Subscriber Details</h3>
+<div class="detail-row"><span class="detail-label">Name:</span><span id="detail-name"></span></div>
+<div class="detail-row"><span class="detail-label">Mobile:</span><span id="detail-mobile"></span></div>
+<div class="detail-row"><span class="detail-label">Address:</span><span id="detail-address"></span></div>
+<div class="detail-row"><span class="detail-label">Current Plan:</span><span id="detail-plan"></span></div>
+<div class="form-group" style="margin-top:20px;">
+<label>Upgrade Plan</label>
+<div class="plan-options">
+<div class="plan-card" data-upgrade-plan="299">
+<h3>Kannada Entertainment</h3><div class="price">₹299</div><div class="features">Kannada channels + Free News</div>
+</div>
+<div class="plan-card" data-upgrade-plan="399">
+<h3>Multi-language Pack</h3><div class="price">₹399</div><div class="features">Kannada + Telugu + English + Free News</div>
+</div>
+<div class="plan-card" data-upgrade-plan="499">
+<h3>Wi-Fi Entertainment Pack</h3><div class="price">₹499</div><div class="features">Wi-Fi + All Entertainment Pack</div>
+</div>
+</div>
+<input type="hidden" id="selected-upgrade-plan" value="">
+</div>
+<button id="upgrade-btn" class="success">Upgrade Plan</button>
+</div>
+</section>
+
+<div class="firebase-status">
+<span class="real-time-indicator"></span>
+<span id="connection-status">Connected to Firebase Realtime Database</span>
+</div>
+</div>
+
+<script>
+const firebaseConfig={
+apiKey:"AIzaSyBG7xUznpwGO4hItSfM-p6zDcfep3E_p6A",
+authDomain:"data-c0e85.firebaseapp.com",
+projectId:"data-c0e85",
+storageBucket:"data-c0e85.firebasestorage.app",
+messagingSenderId:"760541303877",
+appId:"1:760541303877:web:f8a54c92a0f64f955a3f2c",
+measurementId:"G-7G5TM160RY",
+databaseURL:"https://data-c0e85-default-rtdb.firebaseio.com/"
+};
+firebase.initializeApp(firebaseConfig);
+const database=firebase.database();
+
+const registrationModeBtn=document.getElementById('registration-mode');
+const loginModeBtn=document.getElementById('login-mode');
+const registrationSection=document.getElementById('registration-section');
+const loginSection=document.getElementById('login-section');
+const alertBox=document.getElementById('alert-box');
+const connectionStatus=document.getElementById('connection-status');
+const cameraPermissionMsg=document.getElementById('camera-permission-msg');
+const startScannerBtn=document.getElementById('start-scanner');
+const stopScannerBtn=document.getElementById('stop-scanner');
+const barcodeInput=document.getElementById('barcode');
+const nameInput=document.getElementById('name');
+const mobileInput=document.getElementById('mobile');
+const addressInput=document.getElementById('address');
+const planCards=document.querySelectorAll('#registration-section .plan-card');
+const selectedPlanInput=document.getElementById('selected-plan');
+const registerBtn=document.getElementById('register-btn');
+const loginStartScannerBtn=document.getElementById('login-start-scanner');
+const loginStopScannerBtn=document.getElementById('login-stop-scanner');
+const loginBarcodeInput=document.getElementById('login-barcode');
+const subscriberDetails=document.getElementById('subscriber-details');
+const detailName=document.getElementById('detail-name');
+const detailMobile=document.getElementById('detail-mobile');
+const detailAddress=document.getElementById('detail-address');
+const detailPlan=document.getElementById('detail-plan');
+const upgradePlanCards=document.querySelectorAll('#login-section .plan-card');
+const selectedUpgradePlanInput=document.getElementById('selected-upgrade-plan');
+const upgradeBtn=document.getElementById('upgrade-btn');
+
+let codeReader=null;
+let loginCodeReader=null;
+
+const databaseRef=database.ref('.info/connected');
+databaseRef.on('value',(snapshot)=>{
+if(snapshot.val()===true){
+connectionStatus.textContent='Connected to Firebase Realtime Database';
+connectionStatus.style.color='#2ecc71';
+}else{
+connectionStatus.textContent='Disconnected from Firebase';
+connectionStatus.style.color='#e74c3c';
+}
+});
+
+function showAlert(message,type){
+alertBox.textContent=message;
+alertBox.className='alert '+type;
+alertBox.style.display='block';
+setTimeout(()=>{alertBox.style.display='none';},4000);
+}
+
+// Mode toggle
+registrationModeBtn.addEventListener('click',()=>{
+registrationModeBtn.classList.add('active');
+loginModeBtn.classList.remove('active');
+registrationSection.classList.add('active');
+loginSection.classList.remove('active');
+});
+loginModeBtn.addEventListener('click',()=>{
+loginModeBtn.classList.add('active');
+registrationModeBtn.classList.remove('active');
+loginSection.classList.add('active');
+registrationSection.classList.remove('active');
+});
+
+// Plan selection registration
+planCards.forEach(card=>{
+card.addEventListener('click',()=>{
+planCards.forEach(c=>c.classList.remove('selected'));
+card.classList.add('selected');
+selectedPlanInput.value=card.dataset.plan;
+});
+});
+// Plan selection login/upgrade
+upgradePlanCards.forEach(card=>{
+card.addEventListener('click',()=>{
+upgradePlanCards.forEach(c=>c.classList.remove('selected'));
+card.classList.add('selected');
+selectedUpgradePlanInput.value=card.dataset.upgradePlan;
+});
+});
+
+// Scanner functions
+async function startScanner(containerId, inputField){
+const container=document.getElementById(containerId);
+container.innerHTML='';
+const video=document.createElement('video');
+video.setAttribute('autoplay',true);
+video.setAttribute('muted',true);
+video.setAttribute('playsinline',true);
+container.appendChild(video);
+try{
+codeReader=new ZXing.BrowserQRCodeReader();
+const devices=await ZXing.BrowserCodeReader.listVideoInputDevices();
+if(devices.length===0){container.innerHTML='<p>No camera found</p>';return;}
+const selectedDeviceId=devices[0].deviceId;
+codeReader.decodeFromVideoDevice(selectedDeviceId,video,(result,err)=>{
+if(result){inputField.value=result.text;if(containerId==='login-scanner-container')fetchSubscriberData(result.text);}
+if(err && !(err instanceof ZXing.NotFoundException))console.error(err);
+});
+}catch(e){console.error(e);container.innerHTML='<p>Camera access denied or not supported.</p>';}
+}
+
+function stopScanner(){
+if(codeReader){codeReader.reset();codeReader=null;}
+}
+
+// Registration scanner
+startScannerBtn.addEventListener('click',()=>startScanner('scanner-container',barcodeInput));
+stopScannerBtn.addEventListener('click',stopScanner);
+// Login scanner
+loginStartScannerBtn.addEventListener('click',()=>startScanner('login-scanner-container',loginBarcodeInput));
+loginStopScannerBtn.addEventListener('click',stopScanner);
+
+// Registration submit
+registerBtn.addEventListener('click',()=>{
+if(!barcodeInput.value||!nameInput.value||!mobileInput.value||!addressInput.value||!selectedPlanInput.value){showAlert('Please fill all fields and select a plan','error');return;}
+database.ref('subscribers/'+barcodeInput.value).set({
+name:nameInput.value,
+mobile:mobileInput.value,
+address:addressInput.value,
+plan:selectedPlanInput.value
+},err=>{if(err){showAlert('Error saving data','error');}else{showAlert('Subscriber registered successfully','success');barcodeInput.value='';nameInput.value='';mobileInput.value='';addressInput.value='';selectedPlanInput.value='';planCards.forEach(c=>c.classList.remove('selected'));}});
+});
+
+// Fetch subscriber data
+function fetchSubscriberData(barcode){
+database.ref('subscribers/'+barcode).once('value').then(snapshot=>{
+if(snapshot.exists()){
+const data=snapshot.val();
+subscriberDetails.classList.add('active');
+detailName.textContent=data.name||'';
+detailMobile.textContent=data.mobile||'';
+detailAddress.textContent=data.address||'';
+detailPlan.textContent=data.plan||'';
+}else{
+subscriberDetails.classList.remove('active');
+showAlert('Subscriber not found','error');
+}
+});
+}
+
+// Upgrade submit
+upgradeBtn.addEventListener('click',()=>{
+const barcode=loginBarcodeInput.value;
+const newPlan=selectedUpgradePlanInput.value;
+if(!barcode||!newPlan){showAlert('Scan subscriber barcode and select a new plan','error');return;}
+database.ref('subscribers/'+barcode+'/plan').set(newPlan,err=>{if(err){showAlert('Error upgrading plan','error');}else{showAlert('Plan upgraded successfully','success');subscriberDetails.classList.remove('active');loginBarcodeInput.value='';upgradePlanCards.forEach(c=>c.classList.remove('selected'));}});
+});
+</script>
+</body>
+</html>
